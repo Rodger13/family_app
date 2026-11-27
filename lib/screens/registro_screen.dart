@@ -5,6 +5,7 @@ import '../services/auth_service.dart';
 import '../theme/app_colors.dart';
 import '../widgets/custom_text_field.dart';
 import 'dashboard_screen.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class RegistroScreen extends StatefulWidget {
   const RegistroScreen({super.key});
@@ -69,6 +70,33 @@ class _RegistroScreenState extends State<RegistroScreen> {
         context,
         MaterialPageRoute(builder: (_) => const DashboardScreen()),
         (route) => false,
+      );
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: AppColors.statusOutBg,
+        ),
+      );
+    } on PostgrestException catch (e) {
+      if (!mounted) return;
+      final mensaje = e.code == '23505'
+          ? 'Ese código familiar ya está en uso. Genera otro.'
+          : e.message;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(mensaje),
+          backgroundColor: AppColors.statusOutBg,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: AppColors.statusOutBg,
+        ),
       );
     } finally {
       if (mounted) setState(() => _cargando = false);

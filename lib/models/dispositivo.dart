@@ -5,7 +5,7 @@ class Dispositivo {
   final String nombre;
   final String ip;
   final TipoDispositivo tipo;
-  final String? miembroId; // null significa "Ignorado"
+  final String? miembroId;
 
   const Dispositivo({
     required this.id,
@@ -30,6 +30,29 @@ class Dispositivo {
       ip: ip ?? this.ip,
       tipo: tipo ?? this.tipo,
       miembroId: marcarIgnorado ? null : (miembroId ?? this.miembroId),
+    );
+  }
+
+  static TipoDispositivo _parseTipo(String? valor) {
+    switch (valor) {
+      case 'celular':
+        return TipoDispositivo.celular;
+      case 'tv':
+        return TipoDispositivo.tv;
+      case 'impresora':
+        return TipoDispositivo.impresora;
+      default:
+        return TipoDispositivo.otro;
+    }
+  }
+
+  factory Dispositivo.fromJson(Map<String, dynamic> json) {
+    return Dispositivo(
+      id: json['id'] as String,
+      nombre: json['nombre'] as String,
+      ip: json['ip'] as String,
+      tipo: _parseTipo(json['tipo'] as String?),
+      miembroId: json['miembro_id'] as String?,
     );
   }
 }

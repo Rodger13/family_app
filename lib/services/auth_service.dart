@@ -1,10 +1,13 @@
 import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/usuario.dart';
+import 'hogar_service.dart';
 
 class AuthService {
   AuthService._();
   static final AuthService instance = AuthService._();
 
+  final _supabase = Supabase.instance.client;
   final ValueNotifier<Usuario?> _usuarioActual = ValueNotifier<Usuario?>(null);
 
   ValueListenable<Usuario?> get cambiosUsuario => _usuarioActual;
@@ -14,39 +17,36 @@ class AuthService {
     required String correo,
     required String contrasena,
   }) async {
-    await Future.delayed(const Duration(milliseconds: 400));
+    final respuesta = await _supabase.auth.signInWithPassword(
+      email: correo.trim(),
+      password: contrasena,
+    );
+
+    final user = respuesta.user;
+    if (user == null) {
+      throw Exception('No se pudo iniciar sesión.');
+    }
+
+    final data = await _supabase
+        .from('miembros')
+        .select('id, hogar_id, nombre, correo, rol, hogares(nombre, codigo_familiar)')
+        .eq('id', user.id)
+        .single();
+
+    final hogar = data['hogares'] as Map<String, dynamic>;
 
     final usuario = Usuario(
-      id: 'm1',
-      nombre: 'Roger',
-      correo: correo,
-      rol: RolUsuario.admin,
-      nombreHogar: 'Casa Familia Paco',
-      codigoFamiliar: 'FAMILY-2026',
+      id: data['id'] as String,
+      hogarId: data['hogar_id'] as String,
+      nombre: data['nombre'] as String,
+      correo: data['correo'] as String,
+      rol: data['rol'] == 'admin' ? RolUsuario.admin : RolUsuario.usuario,
+      nombreHogar: hogar['nombre'] as String,
+      codigoFamiliar: hogar['codigo_familiar'] as String,
     );
 
     _usuarioActual.value = usuario;
-    return usuario;
-  }
-
-  Future<Usuario> registrarUsuario({
-    required String nombre,
-    required String correo,
-    required String contrasena,
-    required String codigoFamiliar,
-  }) async {
-    await Future.delayed(const Duration(milliseconds: 400));
-
-    final usuario = Usuario(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      nombre: nombre,
-      correo: correo,
-      rol: RolUsuario.usuario,
-      nombreHogar: 'Casa Familia Paco',
-      codigoFamiliar: codigoFamiliar,
-    );
-
-    _usuarioActual.value = usuario;
+    await HogarService.instance.iniciar(usuario.hogarId);
     return usuario;
   }
 
@@ -57,22 +57,107 @@ class AuthService {
     required String nombreHogar,
     required String codigoFamiliar,
   }) async {
-    await Future.delayed(const Duration(milliseconds: 400));
+    final codigoNormalizado = codigoFamiliar.trim().toUpperCase();
+
+    final respuesta = await _supabase.auth.signUp(
+      email: correo.trim(),
+      password: contrasena,
+    );
+
+    final user = respuesta.user;
+    if (user == null) {
+      throw Exception('No se pudo crear la cuenta.');
+    }
+
+    final hogar = await _supabase
+        .from('hogares')
+        .insert({
+          'nombre': nombreHogar.trim(),
+          'codigo_familiar': codigoNormalizado,
+        })
+        .select()
+        .single();
+
+    await _supabase.from('miembros').insert({
+      'id': user.id,
+      'hogar_id': hogar['id'],
+      'nombre': nombre.trim(),
+      'correo': correo.trim(),
+      'rol': 'admin',
+      'en_casa': true,
+    });
 
     final usuario = Usuario(
-      id: 'm1',
-      nombre: nombre,
-      correo: correo,
+      id: user.id,
+      hogarId: hogar['id'] as String,
+      nombre: nombre.trim(),
+      correo: correo.trim(),
       rol: RolUsuario.admin,
-      nombreHogar: nombreHogar,
-      codigoFamiliar: codigoFamiliar,
+      nombreHogar: hogar['nombre'] as String,
+      codigoFamiliar: hogar['codigo_familiar'] as String,
     );
 
     _usuarioActual.value = usuario;
+    await HogarService.instance.iniciar(usuario.hogarId);
     return usuario;
   }
 
-  void cerrarSesion() {
+  Future<Usuario> registrarUsuario({
+    required String nombre,
+    required String correo,
+    required String contrasena,
+    required String codigoFamiliar,
+  }) async {
+    final codigoNormalizado = codigoFamiliar.trim().toUpperCase();
+
+    final respuesta = await _supabase.auth.signUp(
+      email: correo.trim(),
+      password: contrasena,
+    );
+
+    final user = respuesta.user;
+    if (user == null) {
+      throw Exception('No se pudo crear la cuenta.');
+    }
+
+    final hogar = await _supabase
+        .from('hogares')
+        .select()
+        .eq('codigo_familiar', codigoNormalizado)
+        .maybeSingle();
+
+    if (hogar == null) {
+      await _supabase.auth.signOut();
+      throw Exception('No existe un hogar con el código $codigoNormalizado.');
+    }
+
+    await _supabase.from('miembros').insert({
+      'id': user.id,
+      'hogar_id': hogar['id'],
+      'nombre': nombre.trim(),
+      'correo': correo.trim(),
+      'rol': 'usuario',
+      'en_casa': true,
+    });
+
+    final usuario = Usuario(
+      id: user.id,
+      hogarId: hogar['id'] as String,
+      nombre: nombre.trim(),
+      correo: correo.trim(),
+      rol: RolUsuario.usuario,
+      nombreHogar: hogar['nombre'] as String,
+      codigoFamiliar: hogar['codigo_familiar'] as String,
+    );
+
+    _usuarioActual.value = usuario;
+    await HogarService.instance.iniciar(usuario.hogarId);
+    return usuario;
+  }
+
+  Future<void> cerrarSesion() async {
+    await HogarService.instance.detener();
+    await _supabase.auth.signOut();
     _usuarioActual.value = null;
   }
 }
