@@ -4,6 +4,7 @@ class Miembro {
   final bool enCasa;
   final String? aviso;
   final bool tieneAudio;
+  final String avatarId;
   final DateTime ultimaActualizacion;
 
   const Miembro({
@@ -12,6 +13,7 @@ class Miembro {
     required this.enCasa,
     this.aviso,
     this.tieneAudio = false,
+    this.avatarId = 'persona',
     required this.ultimaActualizacion,
   });
 
@@ -24,6 +26,7 @@ class Miembro {
     String? aviso,
     bool limpiarAviso = false,
     bool? tieneAudio,
+    String? avatarId,
     DateTime? ultimaActualizacion,
   }) {
     return Miembro(
@@ -32,6 +35,7 @@ class Miembro {
       enCasa: enCasa ?? this.enCasa,
       aviso: limpiarAviso ? null : (aviso ?? this.aviso),
       tieneAudio: tieneAudio ?? this.tieneAudio,
+      avatarId: avatarId ?? this.avatarId,
       ultimaActualizacion: ultimaActualizacion ?? this.ultimaActualizacion,
     );
   }
@@ -43,6 +47,7 @@ class Miembro {
       enCasa: json['en_casa'] as bool? ?? false,
       aviso: json['aviso'] as String?,
       tieneAudio: json['tiene_audio'] as bool? ?? false,
+      avatarId: json['avatar_id'] as String? ?? 'persona',
       ultimaActualizacion: DateTime.parse(json['ultima_actualizacion'] as String),
     );
   }
@@ -53,6 +58,7 @@ class Miembro {
         'en_casa': enCasa,
         'aviso': aviso,
         'tiene_audio': tieneAudio,
+        'avatar_id': avatarId,
         'ultima_actualizacion': ultimaActualizacion.toIso8601String(),
       };
 }

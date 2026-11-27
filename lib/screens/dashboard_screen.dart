@@ -1,0 +1,359 @@
+import 'package:flutter/material.dart';
+import '../models/miembro.dart';
+import '../services/auth_service.dart';
+import '../services/hogar_service.dart';
+import '../theme/app_colors.dart';
+import '../widgets/aviso_modal.dart';
+import '../widgets/miembro_card.dart';
+import 'admin_screen.dart';
+import '../widgets/avatar_miembro.dart';
+import '../widgets/perfil_modal.dart';
+
+class DashboardScreen extends StatefulWidget {
+  const DashboardScreen({super.key});
+
+  @override
+  State<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends State<DashboardScreen> {
+  bool _escaneando = false;
+
+  Future<void> _refrescarRed() async {
+    setState(() => _escaneando = true);
+    await HogarService.instance.escanearRed();
+    if (!mounted) return;
+    setState(() => _escaneando = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Estado del hogar actualizado'),
+        duration: Duration(seconds: 1),
+      ),
+    );
+  }
+
+  void _alTocarMiembro(Miembro miembro, String usuarioActualId) {
+    if (miembro.id == usuarioActualId) {
+      AvisoModal.mostrar(context, miembro);
+      return;
+    }
+
+    if (!miembro.tieneAviso) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${miembro.nombre} no dejó avisos. Mantén presionado para simular llegada/salida.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text('Aviso de ${miembro.nombre}'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (miembro.aviso != null && miembro.aviso!.isNotEmpty)
+              Text(
+                miembro.aviso!,
+                style: const TextStyle(
+                  color: AppColors.textLabel,
+                  fontSize: 15,
+                ),
+              ),
+            if (miembro.tieneAudio) ...[
+              const SizedBox(height: 12),
+              const Row(
+                children: [
+                  Icon(Icons.volume_up, color: AppColors.primary, size: 20),
+                  SizedBox(width: 8),
+                  Text(
+                    'Incluye nota de voz',
+                    style: TextStyle(color: AppColors.primary, fontSize: 13),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cerrar'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final usuario = AuthService.instance.usuarioActual;
+    final nombreUsuario = usuario?.nombre ?? 'Roger';
+    final nombreHogar = usuario?.nombreHogar ?? 'Casa Familia Paco';
+    final esAdmin = usuario?.esAdmin ?? true;
+    final usuarioId = usuario?.id ?? 'm1';
+
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Encabezado
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Hola, $nombreUsuario',
+                              style: const TextStyle(
+                                color: AppColors.textPrimary,
+                                fontSize: 26,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              nombreHogar,
+                              style: const TextStyle(
+                                color: AppColors.textSecondary,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Actualizar estado',
+                        onPressed: _escaneando ? null : _refrescarRed,
+                        icon: _escaneando
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: AppColors.primary,
+                                ),
+                              )
+                            : const Icon(
+                                Icons.sync,
+                                color: AppColors.primary,
+                                size: 26,
+                              ),
+                      ),
+                      if (esAdmin)
+                        IconButton(
+                          tooltip: 'Configuración del Hogar',
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const AdminScreen(),
+                              ),
+                            );
+                          },
+                          icon: const Icon(
+                            Icons.settings,
+                            color: AppColors.textSecondary,
+                            size: 26,
+                          ),
+                        ),
+                      const SizedBox(width: 4),
+                      ValueListenableBuilder<List<Miembro>>(
+                        valueListenable: HogarService.instance.cambiosMiembros,
+                        builder: (context, _, __) {
+                          final actual = HogarService.instance.miembroPorId(usuarioId);
+                          return InkWell(
+                            onTap: () => PerfilModal.mostrar(context),
+                            borderRadius: BorderRadius.circular(99),
+                            child: Container(
+                              padding: const EdgeInsets.all(2),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(color: AppColors.border, width: 1.5),
+                              ),
+                              child: AvatarMiembro(
+                                avatarId: actual?.avatarId ?? 'persona',
+                                tamano: 32,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+
+                  // Tarjeta Asistente IA
+                  ValueListenableBuilder<String>(
+                    valueListenable: HogarService.instance.cambiosResumenIA,
+                    builder: (context, resumen, _) {
+                      return Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: AppColors.aiAccent,
+                            width: 1.2,
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Row(
+                              children: [
+                                Icon(
+                                  Icons.auto_awesome,
+                                  color: AppColors.primary,
+                                  size: 18,
+                                ),
+                                SizedBox(width: 8),
+                                Text(
+                                  'Asistente IA',
+                                  style: TextStyle(
+                                    color: AppColors.primary,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              resumen,
+                              style: const TextStyle(
+                                color: AppColors.textLabel,
+                                fontSize: 14,
+                                height: 1.4,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 24),
+
+                  const Text(
+                    'Miembros del hogar',
+                    style: TextStyle(
+                      color: AppColors.textPrimary,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+
+                  // Cuadrícula de miembros + Barra de puerta reactivos
+                  Expanded(
+                    child: ValueListenableBuilder<List<Miembro>>(
+                      valueListenable: HogarService.instance.cambiosMiembros,
+                      builder: (context, miembros, _) {
+                        final faltan =
+                            miembros.where((m) => !m.enCasa).length;
+                        final todosEnCasa = faltan == 0;
+
+                        return Column(
+                          children: [
+                            Expanded(
+                              child: GridView.builder(
+                                itemCount: miembros.length,
+                                gridDelegate:
+                                    const SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: 2,
+                                  crossAxisSpacing: 14,
+                                  mainAxisSpacing: 14,
+                                  childAspectRatio: 0.92,
+                                ),
+                                itemBuilder: (context, index) {
+                                  final miembro = miembros[index];
+                                  return MiembroCard(
+                                    miembro: miembro,
+                                    onTap: () =>
+                                        _alTocarMiembro(miembro, usuarioId),
+                                    onLongPress: () => HogarService.instance
+                                        .alternarPresencia(miembro.id),
+                                  );
+                                },
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+
+                            // Indicador de puerta inferior
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 18,
+                                vertical: 15,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.surface,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: todosEnCasa
+                                      ? AppColors.statusInBorder
+                                      : AppColors.statusOutBorder,
+                                  width: 1.2,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      todosEnCasa
+                                          ? 'Todos en casa · Puedes asegurar la puerta'
+                                          : (faltan == 1
+                                              ? 'Falta 1 persona · No asegurar la puerta'
+                                              : 'Faltan $faltan personas · No asegurar la puerta'),
+                                      style: const TextStyle(
+                                        color: AppColors.textPrimary,
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Icon(
+                                    todosEnCasa
+                                        ? Icons.lock_rounded
+                                        : Icons.lock_open_rounded,
+                                    color: todosEnCasa
+                                        ? AppColors.statusInBorder
+                                        : AppColors.statusOutBorder,
+                                    size: 22,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

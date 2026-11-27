@@ -92,6 +92,22 @@ class HogarService {
     final encontrado = _miembros.value.where((m) => m.id == miembroId);
     return encontrado.isNotEmpty ? encontrado.first.nombre : 'Ignorado';
   }
+  Miembro? miembroPorId(String id) {
+      final encontrado = _miembros.value.where((m) => m.id == id);
+      return encontrado.isNotEmpty ? encontrado.first : null;
+    }
+
+    Future<void> actualizarAvatar({
+      required String miembroId,
+      required String avatarId,
+    }) async {
+      final lista = _miembros.value.map((m) {
+        if (m.id != miembroId) return m;
+        return m.copyWith(avatarId: avatarId);
+      }).toList();
+
+      _miembros.value = lista;
+    }
 
   // Publicar aviso de texto o audio desde el Modal (05)
   Future<void> publicarAviso({
