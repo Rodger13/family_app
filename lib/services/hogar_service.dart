@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../models/dispositivo.dart';
 import '../models/miembro.dart';
 import 'auth_service.dart';
 import 'wifi_service.dart';
@@ -15,8 +14,6 @@ class HogarService {
   final _supabase = Supabase.instance.client;
 
   final ValueNotifier<List<Miembro>> _miembros = ValueNotifier<List<Miembro>>([]);
-  final ValueNotifier<List<Dispositivo>> _dispositivos =
-      ValueNotifier<List<Dispositivo>>([]);
   final ValueNotifier<String?> _wifiHogar = ValueNotifier<String?>(null);
   final ValueNotifier<String> _resumenIA = ValueNotifier<String>(
     'Cargando estado del hogar...',
@@ -24,16 +21,13 @@ class HogarService {
 
   StreamSubscription<List<JsonMap>>? _subHogar;
   StreamSubscription<List<JsonMap>>? _subMiembros;
-  StreamSubscription<List<JsonMap>>? _subDispositivos;
   String? _hogarIdActual;
 
   ValueListenable<List<Miembro>> get cambiosMiembros => _miembros;
-  ValueListenable<List<Dispositivo>> get cambiosDispositivos => _dispositivos;
   ValueListenable<String?> get cambiosWifiHogar => _wifiHogar;
   ValueListenable<String> get cambiosResumenIA => _resumenIA;
 
   List<Miembro> get miembros => _miembros.value;
-  List<Dispositivo> get dispositivos => _dispositivos.value;
   String? get wifiHogar => _wifiHogar.value;
   int get cantidadFuera => _miembros.value.where((m) => !m.enCasa).length;
   bool get todosEnCasa => cantidadFuera == 0;
@@ -65,15 +59,6 @@ class HogarService {
       _actualizarResumenIA();
     });
 
-    _subDispositivos = _supabase
-        .from('dispositivos')
-        .stream(primaryKey: ['id'])
-        .eq('hogar_id', hogarId)
-        .order('nombre', ascending: true)
-        .listen((filas) {
-      _dispositivos.value = filas.map(Dispositivo.fromJson).toList();
-    });
-
     final usuarioId = AuthService.instance.usuarioActual?.id;
     if (usuarioId != null) {
       await WifiService.instance.iniciarMonitoreo(
@@ -90,14 +75,11 @@ class HogarService {
     await WifiService.instance.detenerMonitoreo();
     await _subHogar?.cancel();
     await _subMiembros?.cancel();
-    await _subDispositivos?.cancel();
     _subHogar = null;
     _subMiembros = null;
-    _subDispositivos = null;
     _hogarIdActual = null;
     _wifiHogar.value = null;
     _miembros.value = [];
-    _dispositivos.value = [];
   }
 
   Future<void> _cargarDatos() async {
@@ -119,22 +101,7 @@ class HogarService {
         .order('nombre', ascending: true);
 
     _miembros.value = filasMiembros.map(Miembro.fromJson).toList();
-
-    final filasDispositivos = await _supabase
-        .from('dispositivos')
-        .select()
-        .eq('hogar_id', hogarId)
-        .order('nombre', ascending: true);
-
-    _dispositivos.value = filasDispositivos.map(Dispositivo.fromJson).toList();
-
     _actualizarResumenIA();
-  }
-
-  String nombreMiembroPorId(String? miembroId) {
-    if (miembroId == null) return 'Ignorado';
-    final encontrado = _miembros.value.where((m) => m.id == miembroId);
-    return encontrado.isNotEmpty ? encontrado.first.nombre : 'Ignorado';
   }
 
   Miembro? miembroPorId(String id) {
@@ -204,13 +171,17 @@ class HogarService {
     }).eq('id', miembroId);
   }
 
-  Future<void> asignarDispositivo(
-    String dispositivoId,
-    String? miembroId,
-  ) async {
-    await _supabase.from('dispositivos').update({
-      'miembro_id': miembroId,
-    }).eq('id', dispositivoId);
+  Future<void> cambiarRolMiembro({
+    required String miembroId,
+    required String nuevoRol,
+  }) async {
+    await _supabase.from('miembros').update({
+      'rol': nuevoRol,
+    }).eq('id', miembroId);
+  }
+
+  Future<void> eliminarMiembro(String miembroId) async {
+    await _supabase.from('miembros').delete().eq('id', miembroId);
   }
 
   Future<void> escanearRed() async {

@@ -1,6 +1,8 @@
 class Miembro {
   final String id;
   final String nombre;
+  final String correo;
+  final String rol;
   final bool enCasa;
   final String? aviso;
   final bool tieneAudio;
@@ -10,6 +12,8 @@ class Miembro {
   const Miembro({
     required this.id,
     required this.nombre,
+    this.correo = '',
+    this.rol = 'usuario',
     required this.enCasa,
     this.aviso,
     this.tieneAudio = false,
@@ -17,11 +21,14 @@ class Miembro {
     required this.ultimaActualizacion,
   });
 
+  bool get esAdmin => rol == 'admin';
   bool get tieneAviso =>
       (aviso != null && aviso!.trim().isNotEmpty) || tieneAudio;
 
   Miembro copyWith({
     String? nombre,
+    String? correo,
+    String? rol,
     bool? enCasa,
     String? aviso,
     bool limpiarAviso = false,
@@ -32,6 +39,8 @@ class Miembro {
     return Miembro(
       id: id,
       nombre: nombre ?? this.nombre,
+      correo: correo ?? this.correo,
+      rol: rol ?? this.rol,
       enCasa: enCasa ?? this.enCasa,
       aviso: limpiarAviso ? null : (aviso ?? this.aviso),
       tieneAudio: tieneAudio ?? this.tieneAudio,
@@ -44,6 +53,8 @@ class Miembro {
     return Miembro(
       id: json['id'] as String,
       nombre: json['nombre'] as String,
+      correo: (json['correo'] as String?) ?? '',
+      rol: (json['rol'] as String?) ?? 'usuario',
       enCasa: json['en_casa'] as bool? ?? false,
       aviso: json['aviso'] as String?,
       tieneAudio: json['tiene_audio'] as bool? ?? false,
