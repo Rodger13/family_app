@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../models/miembro.dart';
+import '../services/audio_service.dart';
 import '../services/hogar_service.dart';
 import '../theme/app_colors.dart';
 
@@ -26,27 +28,49 @@ class AvisoModal extends StatefulWidget {
 }
 
 class _AvisoModalState extends State<AvisoModal> {
-  late final TextEditingController _textoController;
-  bool _grabando = false;
-  bool _audioAdjunto = false;
-
+  static const int _maxSegundos = 60;
   static const _chipsRapidos = [
     'Tráfico',
     'Guárdenme cena',
     'Traigo visitas',
   ];
 
+  late final TextEditingController _textoController;
+
+  bool _grabando = false;
+  bool _publicando = false;
+  bool _audioAdjunto = false;
+  String? _audioUrlExistente;
+  GrabacionAudio? _nuevaGrabacion;
+
+  Timer? _timerGrabacion;
+  int _segundosGrabando = 0;
+  int? _duracionGrabada;
+
   @override
   void initState() {
     super.initState();
     _textoController = TextEditingController(text: widget.miembro.aviso ?? '');
-    _audioAdjunto = widget.miembro.tieneAudio;
+    _audioUrlExistente = widget.miembro.audioUrl;
+    _audioAdjunto = widget.miembro.tieneAudio &&
+        _audioUrlExistente != null &&
+        _audioUrlExistente!.isNotEmpty;
   }
 
   @override
   void dispose() {
+    _timerGrabacion?.cancel();
+    if (_grabando) {
+      AudioService.instance.cancelarGrabacion();
+    }
     _textoController.dispose();
     super.dispose();
+  }
+
+  String _formatearTiempo(int segundos) {
+    final min = (segundos ~/ 60).toString().padLeft(2, '0');
+    final seg = (segundos % 60).toString().padLeft(2, '0');
+    return '$min:$seg';
   }
 
   void _aplicarChip(String texto) {
@@ -55,42 +79,203 @@ class _AvisoModalState extends State<AvisoModal> {
     });
   }
 
-  Future<void> _publicar() async {
-    await HogarService.instance.publicarAviso(
-      miembroId: widget.miembro.id,
-      texto: _textoController.text.trim(),
-      tieneAudio: _audioAdjunto,
-    );
-
-    if (!mounted) return;
-    Navigator.pop(context);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Estado actualizado'),
-        backgroundColor: AppColors.statusInBg,
-      ),
-    );
+  Future<void> _alternarGrabacion() async {
+    if (_publicando) return;
+    if (_grabando) {
+      await _detenerGrabacion();
+    } else {
+      await _iniciarGrabacion();
+    }
   }
-  Future<void> _quitarEstado() async {
-    await HogarService.instance.publicarAviso(
-      miembroId: widget.miembro.id,
-      texto: null,
-      tieneAudio: false,
-    );
 
-    if (!mounted) return;
-    Navigator.pop(context);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Estado eliminado'),
-        duration: Duration(seconds: 2),
-      ),
-    );
+  Future<void> _iniciarGrabacion() async {
+    try {
+      final iniciado = await AudioService.instance.iniciarGrabacion();
+      if (!iniciado) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Necesitas otorgar permiso de micrófono para grabar una nota de voz.',
+              style: TextStyle(color: AppColors.statusOutText),
+            ),
+            backgroundColor: AppColors.statusOutBg,
+          ),
+        );
+        return;
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _grabando = true;
+        _segundosGrabando = 0;
+      });
+
+      _timerGrabacion?.cancel();
+      _timerGrabacion = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (!mounted) return;
+        setState(() => _segundosGrabando++);
+        if (_segundosGrabando >= _maxSegundos) {
+          _detenerGrabacion();
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'No se pudo iniciar la grabación: $e',
+            style: const TextStyle(color: AppColors.statusOutText),
+          ),
+          backgroundColor: AppColors.statusOutBg,
+        ),
+      );
+    }
+  }
+
+  Future<void> _detenerGrabacion() async {
+    _timerGrabacion?.cancel();
+    _timerGrabacion = null;
+
+    try {
+      final grabacion = await AudioService.instance.detenerGrabacion();
+      if (!mounted) return;
+
+      if (grabacion == null) {
+        setState(() => _grabando = false);
+        return;
+      }
+
+      setState(() {
+        _grabando = false;
+        _nuevaGrabacion = grabacion;
+        _audioAdjunto = true;
+        _duracionGrabada = _segundosGrabando == 0 ? 1 : _segundosGrabando;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _grabando = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Error al guardar la grabación: $e',
+            style: const TextStyle(color: AppColors.statusOutText),
+          ),
+          backgroundColor: AppColors.statusOutBg,
+        ),
+      );
+    }
+  }
+
+  void _eliminarAudioAdjunto() {
+    if (_publicando) return;
+    setState(() {
+      _nuevaGrabacion = null;
+      _audioUrlExistente = null;
+      _audioAdjunto = false;
+      _duracionGrabada = null;
+    });
+  }
+
+  Future<void> _publicar() async {
+    if (_publicando) return;
+
+    if (_grabando) {
+      await _detenerGrabacion();
+    }
+
+    setState(() => _publicando = true);
+
+    try {
+      String? audioUrlFinal;
+
+      if (_audioAdjunto) {
+        if (_nuevaGrabacion != null) {
+          audioUrlFinal = await HogarService.instance.subirNotaVoz(
+            miembroId: widget.miembro.id,
+            bytes: _nuevaGrabacion!.bytes,
+            extension: _nuevaGrabacion!.extension,
+          );
+        } else {
+          audioUrlFinal = _audioUrlExistente;
+        }
+      }
+
+      final tieneAudioFinal =
+          _audioAdjunto && audioUrlFinal != null && audioUrlFinal.isNotEmpty;
+
+      await HogarService.instance.publicarAviso(
+        miembroId: widget.miembro.id,
+        texto: _textoController.text.trim(),
+        tieneAudio: tieneAudioFinal,
+        audioUrl: audioUrlFinal,
+      );
+
+      if (!mounted) return;
+      Navigator.pop(context);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Estado actualizado'),
+          backgroundColor: AppColors.statusInBg,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'No se pudo publicar el estado: $e',
+            style: const TextStyle(color: AppColors.statusOutText),
+          ),
+          backgroundColor: AppColors.statusOutBg,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _publicando = false);
+    }
+  }
+
+  Future<void> _quitarEstado() async {
+    if (_publicando) return;
+    setState(() => _publicando = true);
+
+    try {
+      await AudioService.instance.detenerReproduccion();
+      await HogarService.instance.publicarAviso(
+        miembroId: widget.miembro.id,
+        texto: null,
+        tieneAudio: false,
+        audioUrl: null,
+      );
+
+      if (!mounted) return;
+      Navigator.pop(context);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Estado eliminado'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _publicando = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final espacioTeclado = MediaQuery.of(context).viewInsets.bottom;
+
+    String textoAudio;
+    if (_grabando) {
+      textoAudio =
+          'Grabando... ${_formatearTiempo(_segundosGrabando)} (toca para detener)';
+    } else if (_audioAdjunto) {
+      textoAudio = _duracionGrabada != null
+          ? 'Nota de voz lista (${_formatearTiempo(_duracionGrabada!)})'
+          : 'Nota de voz adjunta (toca para grabar otra)';
+    } else {
+      textoAudio = 'Toca para grabar una nota de voz';
+    }
 
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 12, 20, 24 + espacioTeclado),
@@ -128,6 +313,7 @@ class _AvisoModalState extends State<AvisoModal> {
               // Caja de texto
               TextField(
                 controller: _textoController,
+                enabled: !_publicando,
                 maxLines: 3,
                 style: const TextStyle(
                   color: AppColors.textPrimary,
@@ -159,7 +345,7 @@ class _AvisoModalState extends State<AvisoModal> {
                 runSpacing: 8,
                 children: _chipsRapidos.map((chip) {
                   return InkWell(
-                    onTap: () => _aplicarChip(chip),
+                    onTap: _publicando ? null : () => _aplicarChip(chip),
                     borderRadius: BorderRadius.circular(99),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
@@ -185,14 +371,10 @@ class _AvisoModalState extends State<AvisoModal> {
               ),
               const SizedBox(height: 20),
 
-              // Bloque de Nota de Voz (simulación interactiva para Etapa 1)
-              GestureDetector(
-                onLongPressStart: (_) => setState(() => _grabando = true),
-                onLongPressEnd: (_) => setState(() {
-                  _grabando = false;
-                  _audioAdjunto = true;
-                }),
-                onTap: () => setState(() => _audioAdjunto = !_audioAdjunto),
+              // Bloque de Nota de Voz real
+              InkWell(
+                onTap: _alternarGrabacion,
+                borderRadius: BorderRadius.circular(12),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
                   padding: const EdgeInsets.symmetric(
@@ -222,7 +404,11 @@ class _AvisoModalState extends State<AvisoModal> {
                           shape: BoxShape.circle,
                         ),
                         child: Icon(
-                          _audioAdjunto ? Icons.check : Icons.mic,
+                          _grabando
+                              ? Icons.stop_rounded
+                              : (_audioAdjunto
+                                  ? Icons.mic_rounded
+                                  : Icons.mic_none_rounded),
                           color: AppColors.background,
                           size: 22,
                         ),
@@ -230,20 +416,28 @@ class _AvisoModalState extends State<AvisoModal> {
                       const SizedBox(width: 14),
                       Expanded(
                         child: Text(
-                          _grabando
-                              ? 'Grabando nota de voz...'
-                              : (_audioAdjunto
-                                  ? 'Nota de voz adjunta (toca para quitar)'
-                                  : 'Mantén presionado para grabar audio'),
+                          textoAudio,
                           style: TextStyle(
-                            color: _audioAdjunto
-                                ? AppColors.primary
-                                : AppColors.textSecondary,
+                            color: _grabando
+                                ? AppColors.statusOutText
+                                : (_audioAdjunto
+                                    ? AppColors.primary
+                                    : AppColors.textSecondary),
                             fontSize: 13,
                             fontWeight: FontWeight.w500,
                           ),
                         ),
                       ),
+                      if (_audioAdjunto && !_grabando)
+                        IconButton(
+                          onPressed: _eliminarAudioAdjunto,
+                          tooltip: 'Quitar nota de voz',
+                          icon: const Icon(
+                            Icons.delete_outline_rounded,
+                            color: AppColors.statusOutText,
+                            size: 20,
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -251,13 +445,22 @@ class _AvisoModalState extends State<AvisoModal> {
               const SizedBox(height: 22),
 
               ElevatedButton(
-                onPressed: _publicar,
-                child: const Text('Publicar estado'),
+                onPressed: _publicando ? null : _publicar,
+                child: _publicando
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: AppColors.background,
+                        ),
+                      )
+                    : const Text('Publicar estado'),
               ),
               if (widget.miembro.tieneAviso) ...[
                 const SizedBox(height: 10),
                 OutlinedButton(
-                  onPressed: _quitarEstado,
+                  onPressed: _publicando ? null : _quitarEstado,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.statusOutText,
                     side: const BorderSide(color: AppColors.statusOutBorder),

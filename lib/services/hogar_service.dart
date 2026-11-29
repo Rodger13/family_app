@@ -5,6 +5,7 @@ import '../models/miembro.dart';
 import 'auth_service.dart';
 import 'wifi_service.dart';
 import 'ia_service.dart';
+import 'audio_service.dart';
 
 typedef JsonMap = Map<String, dynamic>;
 
@@ -81,6 +82,7 @@ class HogarService {
     await WifiService.instance.detenerMonitoreo();
     await _subHogar?.cancel();
     await _subMiembros?.cancel();
+    await AudioService.instance.detenerReproduccion();
     _subHogar = null;
     _subMiembros = null;
     _hogarIdActual = null;
@@ -133,10 +135,33 @@ class HogarService {
     await WifiService.instance.verificarAhora(solicitarPermiso: false);
   }
 
+  Future<String> subirNotaVoz({
+    required String miembroId,
+    required Uint8List bytes,
+    String extension = 'm4a',
+  }) async {
+    final ext = extension.toLowerCase();
+    final contentType = ext == 'webm' ? 'audio/webm' : 'audio/mp4';
+    final ruta = '$miembroId/nota_voz.$ext';
+
+    await _supabase.storage.from('audios').uploadBinary(
+      ruta,
+      bytes,
+      fileOptions: FileOptions(
+        upsert: true,
+        contentType: contentType,
+      ),
+    );
+
+    final urlBase = _supabase.storage.from('audios').getPublicUrl(ruta);
+    return '$urlBase?v=${DateTime.now().millisecondsSinceEpoch}';
+  }
+
   Future<void> publicarAviso({
     required String miembroId,
     String? texto,
     bool tieneAudio = false,
+    String? audioUrl,
   }) async {
     final textoLimpio = (texto == null || texto.trim().isEmpty)
         ? null
@@ -145,6 +170,7 @@ class HogarService {
     await _supabase.from('miembros').update({
       'aviso': textoLimpio,
       'tiene_audio': tieneAudio,
+      'audio_url': tieneAudio ? audioUrl : null,
       'ultima_actualizacion': DateTime.now().toIso8601String(),
     }).eq('id', miembroId);
   }

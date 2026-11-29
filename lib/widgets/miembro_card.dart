@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/miembro.dart';
+import '../services/audio_service.dart';
 import '../theme/app_colors.dart';
 import 'avatar_miembro.dart';
 
@@ -24,6 +25,12 @@ class MiembroCard extends StatelessWidget {
     final colorTextoBadge =
         miembro.enCasa ? AppColors.statusInText : AppColors.statusOutText;
 
+    final tieneTexto =
+        miembro.aviso != null && miembro.aviso!.trim().isNotEmpty;
+    final audioUrl = miembro.audioUrl?.trim();
+    final tieneAudioReal =
+        miembro.tieneAudio && audioUrl != null && audioUrl.isNotEmpty;
+
     return InkWell(
       onTap: onTap,
       onLongPress: onLongPress,
@@ -37,7 +44,70 @@ class MiembroCard extends StatelessWidget {
         ),
         child: Stack(
           children: [
-            if (miembro.tieneAviso)
+            if (tieneAudioReal)
+              Positioned(
+                top: 0,
+                left: 0,
+                child: ValueListenableBuilder<String?>(
+                  valueListenable: AudioService.instance.cambiosReproduciendoId,
+                  builder: (context, reproduciendoId, _) {
+                    final sonando = reproduciendoId == miembro.id;
+
+                    return Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: () async {
+                          try {
+                            await AudioService.instance.alternarReproduccion(
+                              miembroId: miembro.id,
+                              audioUrl: audioUrl,
+                            );
+                          } catch (_) {
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'No se pudo reproducir la nota de voz.',
+                                  style: TextStyle(
+                                    color: AppColors.statusOutText,
+                                  ),
+                                ),
+                                backgroundColor: AppColors.statusOutBg,
+                              ),
+                            );
+                          }
+                        },
+                        borderRadius: BorderRadius.circular(99),
+                        child: Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            color: sonando
+                                ? AppColors.primary
+                                : AppColors.background,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: sonando
+                                  ? AppColors.primary
+                                  : AppColors.border,
+                            ),
+                          ),
+                          child: Icon(
+                            sonando
+                                ? Icons.stop_rounded
+                                : Icons.play_arrow_rounded,
+                            color: sonando
+                                ? AppColors.background
+                                : AppColors.primary,
+                            size: 18,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            if (tieneTexto)
               const Positioned(
                 top: 0,
                 right: 0,
@@ -51,7 +121,6 @@ class MiembroCard extends StatelessWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  // Avatar circular
                   AvatarMiembro(
                     avatarId: miembro.avatarId,
                     avatarUrl: miembro.avatarUrl,
@@ -69,7 +138,6 @@ class MiembroCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  // Píldora En casa / Fuera
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 16,

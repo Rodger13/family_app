@@ -9,6 +9,7 @@ import 'admin_screen.dart';
 import '../widgets/avatar_miembro.dart';
 import '../widgets/perfil_modal.dart';
 import '../services/wifi_service.dart';
+import '../services/audio_service.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -87,17 +88,56 @@ class _DashboardScreenState extends State<DashboardScreen>with WidgetsBindingObs
                   fontSize: 15,
                 ),
               ),
-            if (miembro.tieneAudio) ...[
-              const SizedBox(height: 12),
-              const Row(
-                children: [
-                  Icon(Icons.volume_up, color: AppColors.primary, size: 20),
-                  SizedBox(width: 8),
-                  Text(
-                    'Incluye nota de voz',
-                    style: TextStyle(color: AppColors.primary, fontSize: 13),
-                  ),
-                ],
+            if (miembro.tieneAudio &&
+                miembro.audioUrl != null &&
+                miembro.audioUrl!.trim().isNotEmpty) ...[
+              if (miembro.aviso != null && miembro.aviso!.trim().isNotEmpty)
+                const SizedBox(height: 14),
+              ValueListenableBuilder<String?>(
+                valueListenable: AudioService.instance.cambiosReproduciendoId,
+                builder: (context, reproduciendoId, _) {
+                  final sonando = reproduciendoId == miembro.id;
+
+                  return OutlinedButton.icon(
+                    onPressed: () async {
+                      try {
+                        await AudioService.instance.alternarReproduccion(
+                          miembroId: miembro.id,
+                          audioUrl: miembro.audioUrl!.trim(),
+                        );
+                      } catch (_) {
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'No se pudo reproducir la nota de voz.',
+                              style: TextStyle(color: AppColors.statusOutText),
+                            ),
+                            backgroundColor: AppColors.statusOutBg,
+                          ),
+                        );
+                      }
+                    },
+                    icon: Icon(
+                      sonando ? Icons.stop_rounded : Icons.play_arrow_rounded,
+                      size: 20,
+                    ),
+                    label: Text(
+                      sonando ? 'Detener nota de voz' : 'Reproducir nota de voz',
+                    ),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor:
+                          sonando ? AppColors.background : AppColors.primary,
+                      backgroundColor:
+                          sonando ? AppColors.primary : AppColors.background,
+                      side: const BorderSide(color: AppColors.primary),
+                      minimumSize: const Size(double.infinity, 42),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                    ),
+                  );
+                },
               ),
             ],
           ],

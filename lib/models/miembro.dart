@@ -9,6 +9,7 @@ class Miembro {
   final String avatarId;
   final DateTime ultimaActualizacion;
   final String? avatarUrl;
+  final String? audioUrl;
 
   const Miembro({
     required this.id,
@@ -21,6 +22,7 @@ class Miembro {
     this.avatarId = 'persona',
     required this.ultimaActualizacion,
     this.avatarUrl,
+    this.audioUrl,
   });
 
   bool get esAdmin => rol == 'admin';
@@ -63,6 +65,7 @@ class Miembro {
       avatarId: json['avatar_id'] as String? ?? 'persona',
       ultimaActualizacion: DateTime.parse(json['ultima_actualizacion'] as String),
       avatarUrl: json['avatar_url'] as String?,
+      audioUrl: json['audio_url'] as String?,
     );
   }
 
