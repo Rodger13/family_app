@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'config/supabase_config.dart';
+import 'screens/dashboard_screen.dart';
 import 'screens/login_screen.dart';
+import 'services/auth_service.dart';
 import 'theme/app_theme.dart';
 
 Future<void> main() async {
@@ -9,14 +11,18 @@ Future<void> main() async {
 
   await Supabase.initialize(
     url: SupabaseConfig.url,
-    anonKey: SupabaseConfig.anonKey,
+    publishableKey: SupabaseConfig.anonKey,
   );
 
-  runApp(const FamilyApp());
+  final sesionActiva = await AuthService.instance.restaurarSesion();
+
+  runApp(FamilyApp(sesionActiva: sesionActiva));
 }
 
 class FamilyApp extends StatelessWidget {
-  const FamilyApp({super.key});
+  final bool sesionActiva;
+
+  const FamilyApp({super.key, required this.sesionActiva});
 
   @override
   Widget build(BuildContext context) {
@@ -24,7 +30,7 @@ class FamilyApp extends StatelessWidget {
       title: 'FamilyApp',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.darkTheme,
-      home: const LoginScreen(),
+      home: sesionActiva ? const DashboardScreen() : const LoginScreen(),
     );
   }
 }

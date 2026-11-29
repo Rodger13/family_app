@@ -50,6 +50,37 @@ class AuthService {
     return usuario;
   }
 
+  Future<bool> restaurarSesion() async {
+    final user = _supabase.auth.currentUser;
+    if (user == null) return false;
+
+    try {
+      final data = await _supabase
+          .from('miembros')
+          .select('id, hogar_id, nombre, correo, rol, hogares(nombre, codigo_familiar)')
+          .eq('id', user.id)
+          .single();
+
+      final hogar = data['hogares'] as Map<String, dynamic>;
+
+      final usuario = Usuario(
+        id: data['id'] as String,
+        hogarId: data['hogar_id'] as String,
+        nombre: data['nombre'] as String,
+        correo: data['correo'] as String,
+        rol: data['rol'] == 'admin' ? RolUsuario.admin : RolUsuario.usuario,
+        nombreHogar: hogar['nombre'] as String,
+        codigoFamiliar: hogar['codigo_familiar'] as String,
+      );
+
+      _usuarioActual.value = usuario;
+      await HogarService.instance.iniciar(usuario.hogarId);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<Usuario> registrarAdmin({
     required String nombre,
     required String correo,
