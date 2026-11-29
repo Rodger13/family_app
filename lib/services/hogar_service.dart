@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/miembro.dart';
 import 'auth_service.dart';
 import 'wifi_service.dart';
+import 'ia_service.dart';
 
 typedef JsonMap = Map<String, dynamic>;
 
@@ -18,6 +19,11 @@ class HogarService {
   final ValueNotifier<String> _resumenIA = ValueNotifier<String>(
     'Cargando estado del hogar...',
   );
+  final ValueNotifier<bool> _cargandoIA = ValueNotifier<bool>(false);
+  Timer? _debounceIA;
+  String? _ultimaFirmaIA;
+
+  ValueListenable<bool> get cambiosCargandoIA => _cargandoIA;
 
   StreamSubscription<List<JsonMap>>? _subHogar;
   StreamSubscription<List<JsonMap>>? _subMiembros;
@@ -80,6 +86,10 @@ class HogarService {
     _hogarIdActual = null;
     _wifiHogar.value = null;
     _miembros.value = [];
+    _debounceIA?.cancel();
+    _debounceIA = null;
+    _ultimaFirmaIA = null;
+    _cargandoIA.value = false;
   }
 
   Future<void> _cargarDatos() async {
@@ -189,9 +199,10 @@ class HogarService {
     await _cargarDatos();
   }
 
-  void _actualizarResumenIA() {
+  void _actualizarResumenIA({bool forzar = false}) {
     final usuarioActual = AuthService.instance.usuarioActual;
     final nombreActual = usuarioActual?.nombre ?? 'Familia';
+    final nombreHogar = usuarioActual?.nombreHogar ?? 'Mi Hogar';
     final idActual = usuarioActual?.id;
 
     if (_miembros.value.isEmpty) {
@@ -199,13 +210,50 @@ class HogarService {
       return;
     }
 
+    // Solo vuelve a consultar a Gemini si cambia presencia o avisos
+    final firma = _miembros.value
+        .map((m) => '${m.id}|${m.enCasa}|${m.aviso ?? ''}|${m.tieneAudio}')
+        .join(';;');
+
+    if (!forzar && firma == _ultimaFirmaIA) return;
+    _ultimaFirmaIA = firma;
+
+    final resumenLocal = _generarResumenLocal(
+      nombreActual: nombreActual,
+      idActual: idActual,
+    );
+    if (_resumenIA.value == 'Cargando estado del hogar...') {
+      _resumenIA.value = resumenLocal;
+    }
+
+    _debounceIA?.cancel();
+    _debounceIA = Timer(const Duration(milliseconds: 1200), () async {
+      _cargandoIA.value = true;
+      final resumenIA = await IaService.instance.generarResumen(
+        usuarioActual: nombreActual,
+        nombreHogar: nombreHogar,
+        miembros: _miembros.value,
+      );
+      _cargandoIA.value = false;
+
+      if (_hogarIdActual == null) return;
+      _resumenIA.value = resumenIA ?? resumenLocal;
+    });
+  }
+
+  Future<void> regenerarResumenIA() async {
+    _actualizarResumenIA(forzar: true);
+  }
+
+  String _generarResumenLocal({
+    required String nombreActual,
+    required String? idActual,
+  }) {
     final enCasa = _miembros.value.where((m) => m.enCasa).toList();
     final fuera = _miembros.value.where((m) => !m.enCasa).toList();
 
     if (fuera.isEmpty) {
-      _resumenIA.value =
-          '¡Hola $nombreActual! Todos están en casa. Ya pueden asegurar la puerta tranquilos.';
-      return;
+      return '¡Hola $nombreActual! Todos están en casa. Ya pueden asegurar la puerta tranquilos.';
     }
 
     final nombresFuera = fuera.map((m) => m.nombre).join(' y ');
@@ -216,7 +264,6 @@ class HogarService {
         ? '${otrosEnCasa.join(' y ')} ya está en casa, pero aún falta $nombresFuera.'
         : 'Aún falta $nombresFuera.';
 
-    _resumenIA.value =
-        '¡Hola $nombreActual! $prefijo Mejor espera antes de asegurar la puerta.';
-  }
+    return '¡Hola $nombreActual! $prefijo Mejor espera antes de asegurar la puerta.';
+  }  
 }
