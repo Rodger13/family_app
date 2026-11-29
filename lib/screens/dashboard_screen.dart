@@ -8,6 +8,7 @@ import '../widgets/miembro_card.dart';
 import 'admin_screen.dart';
 import '../widgets/avatar_miembro.dart';
 import '../widgets/perfil_modal.dart';
+import '../services/wifi_service.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -16,8 +17,27 @@ class DashboardScreen extends StatefulWidget {
   State<DashboardScreen> createState() => _DashboardScreenState();
 }
 
-class _DashboardScreenState extends State<DashboardScreen> {
+class _DashboardScreenState extends State<DashboardScreen>with WidgetsBindingObserver {
   bool _escaneando = false;
+  
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      WifiService.instance.verificarAhora(solicitarPermiso: false);
+    }
+  }
 
   Future<void> _refrescarRed() async {
     setState(() => _escaneando = true);

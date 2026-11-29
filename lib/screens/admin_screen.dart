@@ -4,6 +4,8 @@ import '../models/dispositivo.dart';
 import '../services/auth_service.dart';
 import '../services/hogar_service.dart';
 import '../theme/app_colors.dart';
+import 'package:flutter/foundation.dart';
+import '../services/wifi_service.dart';
 
 class AdminScreen extends StatefulWidget {
   const AdminScreen({super.key});
@@ -15,6 +17,56 @@ class AdminScreen extends StatefulWidget {
 class _AdminScreenState extends State<AdminScreen> {
   static const _valorIgnorado = '__IGNORADO__';
   bool _escaneando = false;
+  bool _guardandoWifi = false;
+
+  Future<void> _registrarWifiActual() async {
+    if (kIsWeb) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Registra el Wi-Fi desde el celular (el navegador no permite leer el nombre de la red).',
+          ),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _guardandoWifi = true);
+    try {
+      final ssid =
+          await WifiService.instance.obtenerSsidActual(solicitarPermiso: true);
+      if (!mounted) return;
+
+      if (ssid == null) {
+        final gps = await WifiService.instance.gpsActivo();
+        if (!mounted) return;
+        final mensaje = gps
+            ? 'Conéctate al Wi-Fi de tu casa y otorga permiso de Ubicación.'
+            : 'Activa la Ubicación (GPS) del celular para leer el nombre del Wi-Fi.';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              mensaje,
+              style: const TextStyle(color: AppColors.statusOutText),
+            ),
+            backgroundColor: AppColors.statusOutBg,
+          ),
+        );
+        return;
+      }
+
+      await HogarService.instance.guardarWifiHogar(ssid);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Wi-Fi del hogar guardado: $ssid'),
+          backgroundColor: AppColors.statusInBg,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _guardandoWifi = false);
+    }
+  }
 
   Future<void> _copiarCodigo(String codigo) async {
     await Clipboard.setData(ClipboardData(text: codigo));
@@ -150,6 +202,80 @@ class _AdminScreenState extends State<AdminScreen> {
                         ),
                       ],
                     ),
+                  ),
+                  const SizedBox(height: 14),
+
+                  // Tarjeta Wi-Fi del Hogar
+                  ValueListenableBuilder<String?>(
+                    valueListenable: HogarService.instance.cambiosWifiHogar,
+                    builder: (context, wifiGuardado, _) {
+                      final tieneWifi = wifiGuardado != null && wifiGuardado.isNotEmpty;
+
+                      return Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                        decoration: BoxDecoration(
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'Wi-Fi del Hogar',
+                                    style: TextStyle(
+                                      color: AppColors.textSecondary,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    tieneWifi ? wifiGuardado : 'Sin configurar',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: tieneWifi
+                                          ? AppColors.textPrimary
+                                          : AppColors.textHint,
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            OutlinedButton(
+                              onPressed: _guardandoWifi ? null : _registrarWifiActual,
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.primary,
+                                side: const BorderSide(color: AppColors.primary),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                              child: _guardandoWifi
+                                  ? const SizedBox(
+                                      width: 16,
+                                      height: 16,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: AppColors.primary,
+                                      ),
+                                    )
+                                  : Text(tieneWifi ? 'Actualizar' : 'Registrar actual'),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
                   ),
                   const SizedBox(height: 18),
 
