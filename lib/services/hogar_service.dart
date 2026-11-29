@@ -282,23 +282,36 @@ Future<void> actualizarAvatar({
       nombreActual: nombreActual,
       idActual: idActual,
     );
-    if (_resumenIA.value == 'Cargando estado del hogar...') {
-      _resumenIA.value = resumenLocal;
+    
+    _debounceIA?.cancel();
+    if (forzar || _resumenIA.value == 'Cargando estado del hogar...') {
+      _cargandoIA.value = true;
     }
 
-    _debounceIA?.cancel();
-    _debounceIA = Timer(const Duration(milliseconds: 1200), () async {
-      _cargandoIA.value = true;
-      final resumenIA = await IaService.instance.generarResumen(
-        usuarioActual: nombreActual,
-        nombreHogar: nombreHogar,
-        miembros: _miembros.value,
-      );
-      _cargandoIA.value = false;
+    _debounceIA = Timer(
+      forzar ? Duration.zero : const Duration(milliseconds: 1200),
+      () async {
+        _cargandoIA.value = true;
+        try {
+          final resumenIA = await IaService.instance.generarResumen(
+            usuarioActual: nombreActual,
+            nombreHogar: nombreHogar,
+            miembros: _miembros.value,
+          );
 
-      if (_hogarIdActual == null) return;
-      _resumenIA.value = resumenIA ?? resumenLocal;
-    });
+          if (_hogarIdActual == null) return;
+
+          if (resumenIA != null && resumenIA.trim().isNotEmpty) {
+            _resumenIA.value = resumenIA;
+          } else {
+            debugPrint('⚠️ Asistente IA devolvió null; usando respaldo local.');
+            _resumenIA.value = resumenLocal;
+          }
+        } finally {
+          _cargandoIA.value = false;
+        }
+      },
+    );
   }
 
   Future<void> regenerarResumenIA() async {
@@ -316,13 +329,35 @@ Future<void> actualizarAvatar({
       return '¡Hola $nombreActual! Todos están en casa. Ya pueden asegurar la puerta tranquilos.';
     }
 
-    final nombresFuera = fuera.map((m) => m.nombre).join(' y ');
+    final usuarioEstaFuera = fuera.any((m) => m.id == idActual);
     final otrosEnCasa =
         enCasa.where((m) => m.id != idActual).map((m) => m.nombre).toList();
+    final otrosFuera =
+        fuera.where((m) => m.id != idActual).map((m) => m.nombre).toList();
 
-    final prefijo = otrosEnCasa.isNotEmpty
-        ? '${otrosEnCasa.join(' y ')} ya está en casa, pero aún falta $nombresFuera.'
-        : 'Aún falta $nombresFuera.';
+    final textoEnCasa = otrosEnCasa.isEmpty
+        ? null
+        : otrosEnCasa.length == 1
+            ? '${otrosEnCasa.first} ya está en casa'
+            : '${otrosEnCasa.join(' y ')} ya están en casa';
+
+    if (usuarioEstaFuera) {
+      if (otrosFuera.isEmpty) {
+        return textoEnCasa != null
+            ? '¡Hola $nombreActual! $textoEnCasa, solo faltas tú por llegar. Avísales cuando estés en camino.'
+            : '¡Hola $nombreActual! Aún estás fuera de casa.';
+      }
+      final textoOtrosFuera = otrosFuera.join(' y ');
+      return textoEnCasa != null
+          ? '¡Hola $nombreActual! $textoEnCasa, pero tú y $textoOtrosFuera aún están fuera.'
+          : '¡Hola $nombreActual! Tú y $textoOtrosFuera aún están fuera de casa.';
+    }
+
+    final verboFalta = otrosFuera.length == 1 ? 'falta' : 'faltan';
+    final nombresFuera = otrosFuera.join(' y ');
+    final prefijo = textoEnCasa != null
+        ? '$textoEnCasa, pero aún $verboFalta $nombresFuera.'
+        : 'Aún $verboFalta $nombresFuera.';
 
     return '¡Hola $nombreActual! $prefijo Mejor espera antes de asegurar la puerta.';
   }  

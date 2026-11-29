@@ -10,6 +10,7 @@ import '../widgets/avatar_miembro.dart';
 import '../widgets/perfil_modal.dart';
 import '../services/wifi_service.dart';
 import '../services/audio_service.dart';
+import '../widgets/texto_maquina_escribir.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -263,49 +264,90 @@ class _DashboardScreenState extends State<DashboardScreen>with WidgetsBindingObs
                   ValueListenableBuilder<String>(
                     valueListenable: HogarService.instance.cambiosResumenIA,
                     builder: (context, resumen, _) {
-                      return Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: AppColors.aiAccent,
-                            width: 1.2,
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Row(
+                      return ValueListenableBuilder<bool>(
+                        valueListenable: HogarService.instance.cambiosCargandoIA,
+                        builder: (context, cargandoIA, _) {
+                          return Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: AppColors.surface,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: AppColors.primary.withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Icon(
-                                  Icons.auto_awesome,
-                                  color: AppColors.primary,
-                                  size: 18,
+                                Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.auto_awesome,
+                                      color: AppColors.primary,
+                                      size: 18,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    const Expanded(
+                                      child: Text(
+                                        'Asistente IA',
+                                        style: TextStyle(
+                                          color: AppColors.primary,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                    SizedBox(
+                                      width: 28,
+                                      height: 28,
+                                      child: Center(
+                                        child: cargandoIA
+                                            ? const SizedBox(
+                                                width: 16,
+                                                height: 16,
+                                                child: CircularProgressIndicator(
+                                                  strokeWidth: 2,
+                                                  color: AppColors.primary,
+                                                ),
+                                              )
+                                            : IconButton(
+                                                onPressed: () {
+                                                  HogarService.instance
+                                                      .regenerarResumenIA();
+                                                },
+                                                padding: EdgeInsets.zero,
+                                                constraints: const BoxConstraints(),
+                                                tooltip: 'Actualizar resumen IA',
+                                                icon: const Icon(
+                                                  Icons.refresh_rounded,
+                                                  color: AppColors.textSecondary,
+                                                  size: 18,
+                                                ),
+                                              ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                SizedBox(width: 8),
-                                Text(
-                                  'Asistente IA',
-                                  style: TextStyle(
-                                    color: AppColors.primary,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
+                                const SizedBox(height: 10),
+                                AnimatedOpacity(
+                                  duration: const Duration(milliseconds: 200),
+                                  opacity: cargandoIA ? 0.55 : 1.0,
+                                  child: TextoMaquinaEscribir(
+                                    texto: resumen,
+                                    animar: resumen != 'Cargando estado del hogar...',
+                                    velocidad: const Duration(milliseconds: 22),
+                                    style: const TextStyle(
+                                      color: AppColors.textLabel,
+                                      fontSize: 14,
+                                      height: 1.4,
+                                    ),
                                   ),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 10),
-                            Text(
-                              resumen,
-                              style: const TextStyle(
-                                color: AppColors.textLabel,
-                                fontSize: 14,
-                                height: 1.4,
-                              ),
-                            ),
-                          ],
-                        ),
+                          );
+                        },
                       );
                     },
                   ),
