@@ -6,6 +6,7 @@ import '../screens/login_screen.dart';
 import '../services/auth_service.dart';
 import '../services/hogar_service.dart';
 import '../theme/app_colors.dart';
+import '../utils/mensajes_app.dart';
 import 'avatar_miembro.dart';
 
 class PerfilModal extends StatefulWidget {
@@ -76,23 +77,10 @@ class _PerfilModalState extends State<PerfilModal> {
       );
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Foto de perfil actualizada.'),
-          backgroundColor: AppColors.statusInBg,
-        ),
-      );
+      MensajesApp.exito(context, 'Foto de perfil actualizada.');
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'No se pudo subir la foto: $e',
-            style: const TextStyle(color: AppColors.statusOutText),
-          ),
-          backgroundColor: AppColors.statusOutBg,
-        ),
-      );
+      MensajesApp.error(context, e);
     } finally {
       if (mounted) setState(() => _subiendoFoto = false);
     }

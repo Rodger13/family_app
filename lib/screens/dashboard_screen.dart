@@ -1,16 +1,17 @@
 import 'package:flutter/material.dart';
 import '../models/miembro.dart';
+import '../services/audio_service.dart';
 import '../services/auth_service.dart';
 import '../services/hogar_service.dart';
+import '../services/wifi_service.dart';
 import '../theme/app_colors.dart';
+import '../utils/mensajes_app.dart';
+import '../widgets/avatar_miembro.dart';
 import '../widgets/aviso_modal.dart';
 import '../widgets/miembro_card.dart';
-import 'admin_screen.dart';
-import '../widgets/avatar_miembro.dart';
 import '../widgets/perfil_modal.dart';
-import '../services/wifi_service.dart';
-import '../services/audio_service.dart';
 import '../widgets/texto_maquina_escribir.dart';
+import 'admin_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -19,9 +20,10 @@ class DashboardScreen extends StatefulWidget {
   State<DashboardScreen> createState() => _DashboardScreenState();
 }
 
-class _DashboardScreenState extends State<DashboardScreen>with WidgetsBindingObserver {
+class _DashboardScreenState extends State<DashboardScreen>
+    with WidgetsBindingObserver {
   bool _escaneando = false;
-  
+
   @override
   void initState() {
     super.initState();
@@ -43,15 +45,16 @@ class _DashboardScreenState extends State<DashboardScreen>with WidgetsBindingObs
 
   Future<void> _refrescarRed() async {
     setState(() => _escaneando = true);
-    await HogarService.instance.escanearRed();
-    if (!mounted) return;
-    setState(() => _escaneando = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Estado del hogar actualizado'),
-        duration: Duration(seconds: 1),
-      ),
-    );
+    try {
+      await HogarService.instance.escanearRed();
+      if (!mounted) return;
+      MensajesApp.info(context, 'Estado del hogar actualizado.');
+    } catch (e) {
+      if (!mounted) return;
+      MensajesApp.error(context, e);
+    } finally {
+      if (mounted) setState(() => _escaneando = false);
+    }
   }
 
   void _alTocarMiembro(Miembro miembro, String usuarioActualId) {
@@ -61,12 +64,9 @@ class _DashboardScreenState extends State<DashboardScreen>with WidgetsBindingObs
     }
 
     if (!miembro.tieneAviso) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '${miembro.nombre} no dejó avisos. Mantén presionado para simular llegada/salida.',
-          ),
-        ),
+      MensajesApp.info(
+        context,
+        '${miembro.nombre} no dejó avisos. Mantén presionado para simular llegada/salida.',
       );
       return;
     }
@@ -108,14 +108,9 @@ class _DashboardScreenState extends State<DashboardScreen>with WidgetsBindingObs
                         );
                       } catch (_) {
                         if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'No se pudo reproducir la nota de voz.',
-                              style: TextStyle(color: AppColors.statusOutText),
-                            ),
-                            backgroundColor: AppColors.statusOutBg,
-                          ),
+                        MensajesApp.error(
+                          context,
+                          'No se pudo reproducir la nota de voz.',
                         );
                       }
                     },
@@ -124,7 +119,9 @@ class _DashboardScreenState extends State<DashboardScreen>with WidgetsBindingObs
                       size: 20,
                     ),
                     label: Text(
-                      sonando ? 'Detener nota de voz' : 'Reproducir nota de voz',
+                      sonando
+                          ? 'Detener nota de voz'
+                          : 'Reproducir nota de voz',
                     ),
                     style: OutlinedButton.styleFrom(
                       foregroundColor:
@@ -237,7 +234,8 @@ class _DashboardScreenState extends State<DashboardScreen>with WidgetsBindingObs
                       ValueListenableBuilder<List<Miembro>>(
                         valueListenable: HogarService.instance.cambiosMiembros,
                         builder: (context, _, __) {
-                          final actual = HogarService.instance.miembroPorId(usuarioId);
+                          final actual =
+                              HogarService.instance.miembroPorId(usuarioId);
                           return InkWell(
                             onTap: () => PerfilModal.mostrar(context),
                             borderRadius: BorderRadius.circular(99),
@@ -245,7 +243,10 @@ class _DashboardScreenState extends State<DashboardScreen>with WidgetsBindingObs
                               padding: const EdgeInsets.all(2),
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                border: Border.all(color: AppColors.border, width: 1.5),
+                                border: Border.all(
+                                  color: AppColors.border,
+                                  width: 1.5,
+                                ),
                               ),
                               child: AvatarMiembro(
                                 avatarId: actual?.avatarId ?? 'persona',
@@ -265,7 +266,8 @@ class _DashboardScreenState extends State<DashboardScreen>with WidgetsBindingObs
                     valueListenable: HogarService.instance.cambiosResumenIA,
                     builder: (context, resumen, _) {
                       return ValueListenableBuilder<bool>(
-                        valueListenable: HogarService.instance.cambiosCargandoIA,
+                        valueListenable:
+                            HogarService.instance.cambiosCargandoIA,
                         builder: (context, cargandoIA, _) {
                           return Container(
                             width: double.infinity,
@@ -274,7 +276,8 @@ class _DashboardScreenState extends State<DashboardScreen>with WidgetsBindingObs
                               color: AppColors.surface,
                               borderRadius: BorderRadius.circular(16),
                               border: Border.all(
-                                color: AppColors.primary.withValues(alpha: 0.35),
+                                color:
+                                    AppColors.primary.withValues(alpha: 0.35),
                               ),
                             ),
                             child: Column(
@@ -306,7 +309,8 @@ class _DashboardScreenState extends State<DashboardScreen>with WidgetsBindingObs
                                             ? const SizedBox(
                                                 width: 16,
                                                 height: 16,
-                                                child: CircularProgressIndicator(
+                                                child:
+                                                    CircularProgressIndicator(
                                                   strokeWidth: 2,
                                                   color: AppColors.primary,
                                                 ),
@@ -317,11 +321,14 @@ class _DashboardScreenState extends State<DashboardScreen>with WidgetsBindingObs
                                                       .regenerarResumenIA();
                                                 },
                                                 padding: EdgeInsets.zero,
-                                                constraints: const BoxConstraints(),
-                                                tooltip: 'Actualizar resumen IA',
+                                                constraints:
+                                                    const BoxConstraints(),
+                                                tooltip:
+                                                    'Actualizar resumen IA',
                                                 icon: const Icon(
                                                   Icons.refresh_rounded,
-                                                  color: AppColors.textSecondary,
+                                                  color:
+                                                      AppColors.textSecondary,
                                                   size: 18,
                                                 ),
                                               ),
@@ -335,7 +342,8 @@ class _DashboardScreenState extends State<DashboardScreen>with WidgetsBindingObs
                                   opacity: cargandoIA ? 0.55 : 1.0,
                                   child: TextoMaquinaEscribir(
                                     texto: resumen,
-                                    animar: resumen != 'Cargando estado del hogar...',
+                                    animar: resumen !=
+                                        'Cargando estado del hogar...',
                                     velocidad: const Duration(milliseconds: 22),
                                     style: const TextStyle(
                                       color: AppColors.textLabel,
@@ -368,8 +376,7 @@ class _DashboardScreenState extends State<DashboardScreen>with WidgetsBindingObs
                     child: ValueListenableBuilder<List<Miembro>>(
                       valueListenable: HogarService.instance.cambiosMiembros,
                       builder: (context, miembros, _) {
-                        final faltan =
-                            miembros.where((m) => !m.enCasa).length;
+                        final faltan = miembros.where((m) => !m.enCasa).length;
                         final todosEnCasa = faltan == 0;
 
                         return Column(

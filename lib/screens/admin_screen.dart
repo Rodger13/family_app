@@ -6,6 +6,7 @@ import '../services/auth_service.dart';
 import '../services/hogar_service.dart';
 import '../services/wifi_service.dart';
 import '../theme/app_colors.dart';
+import '../utils/mensajes_app.dart';
 import '../widgets/avatar_miembro.dart';
 
 class AdminScreen extends StatefulWidget {
@@ -21,22 +22,14 @@ class _AdminScreenState extends State<AdminScreen> {
   Future<void> _copiarCodigo(String codigo) async {
     await Clipboard.setData(ClipboardData(text: codigo));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Código copiado: $codigo'),
-        backgroundColor: AppColors.statusInBg,
-      ),
-    );
+    MensajesApp.exito(context, 'Código copiado: $codigo');
   }
 
   Future<void> _registrarWifiActual() async {
     if (kIsWeb) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Registra el Wi-Fi desde el celular (el navegador no permite leer el nombre de la red).',
-          ),
-        ),
+      MensajesApp.info(
+        context,
+        'Registra el Wi-Fi desde el celular (el navegador no permite leer el nombre de la red).',
       );
       return;
     }
@@ -53,26 +46,16 @@ class _AdminScreenState extends State<AdminScreen> {
         final mensaje = gps
             ? 'Conéctate al Wi-Fi de tu casa y otorga permiso de Ubicación.'
             : 'Activa la Ubicación (GPS) del celular para leer el nombre del Wi-Fi.';
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              mensaje,
-              style: const TextStyle(color: AppColors.statusOutText),
-            ),
-            backgroundColor: AppColors.statusOutBg,
-          ),
-        );
+        MensajesApp.error(context, mensaje);
         return;
       }
 
       await HogarService.instance.guardarWifiHogar(ssid);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Wi-Fi del hogar guardado: $ssid'),
-          backgroundColor: AppColors.statusInBg,
-        ),
-      );
+      MensajesApp.exito(context, 'Wi-Fi del hogar guardado: $ssid');
+    } catch (e) {
+      if (!mounted) return;
+      MensajesApp.error(context, e);
     } finally {
       if (mounted) setState(() => _guardandoWifi = false);
     }
@@ -86,27 +69,15 @@ class _AdminScreenState extends State<AdminScreen> {
         nuevoRol: nuevoRol,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            nuevoRol == 'admin'
-                ? '${miembro.nombre} ahora es Administrador.'
-                : '${miembro.nombre} ahora es Usuario.',
-          ),
-          backgroundColor: AppColors.statusInBg,
-        ),
+      MensajesApp.exito(
+        context,
+        nuevoRol == 'admin'
+            ? '${miembro.nombre} ahora es Administrador.'
+            : '${miembro.nombre} ahora es Usuario.',
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'No se pudo actualizar el rol: $e',
-            style: const TextStyle(color: AppColors.statusOutText),
-          ),
-          backgroundColor: AppColors.statusOutBg,
-        ),
-      );
+      MensajesApp.error(context, e);
     }
   }
 
@@ -152,23 +123,10 @@ class _AdminScreenState extends State<AdminScreen> {
     try {
       await HogarService.instance.eliminarMiembro(miembro.id);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('${miembro.nombre} fue retirado del hogar.'),
-          backgroundColor: AppColors.statusInBg,
-        ),
-      );
+      MensajesApp.exito(context, '${miembro.nombre} fue retirado del hogar.');
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'No se pudo quitar al miembro: $e',
-            style: const TextStyle(color: AppColors.statusOutText),
-          ),
-          backgroundColor: AppColors.statusOutBg,
-        ),
-      );
+      MensajesApp.error(context, e);
     }
   }
 
@@ -224,7 +182,10 @@ class _AdminScreenState extends State<AdminScreen> {
                   IconButton(
                     tooltip: 'Copiar código',
                     onPressed: () => _copiarCodigo(codigoFamiliar),
-                    icon: const Icon(Icons.copy_rounded, color: AppColors.primary),
+                    icon: const Icon(
+                      Icons.copy_rounded,
+                      color: AppColors.primary,
+                    ),
                   ),
                 ],
               ),
@@ -330,7 +291,7 @@ class _AdminScreenState extends State<AdminScreen> {
                           ),
                         ),
                         Text(
-                          '${miembros.length} ${miembros.length == 1 ? 'miembro' : 'miembros'}',
+                          '${miembros.length}${miembros.length == 1 ? 'miembro' : 'miembros'}',
                           style: const TextStyle(
                             color: AppColors.textSecondary,
                             fontSize: 13,
@@ -356,7 +317,7 @@ class _AdminScreenState extends State<AdminScreen> {
                     else
                       ...miembros.map((miembro) {
                         final esUsuarioActual = miembro.id == usuario?.id;
-                        
+
                         return Container(
                           margin: const EdgeInsets.only(bottom: 10),
                           padding: const EdgeInsets.symmetric(
@@ -449,7 +410,7 @@ class _AdminScreenState extends State<AdminScreen> {
                                     const SizedBox(height: 3),
                                     Text(
                                       miembro.correo.isNotEmpty
-                                          ? '${miembro.correo} • ${miembro.enCasa ? 'En casa' : 'Fuera'}'
+                                          ? '${miembro.correo} •${miembro.enCasa ? 'En casa' : 'Fuera'}'
                                           : (miembro.enCasa
                                               ? 'En casa'
                                               : 'Fuera'),

@@ -4,6 +4,7 @@ import '../models/miembro.dart';
 import '../services/audio_service.dart';
 import '../services/hogar_service.dart';
 import '../theme/app_colors.dart';
+import '../utils/mensajes_app.dart';
 
 class AvisoModal extends StatefulWidget {
   final Miembro miembro;
@@ -93,14 +94,9 @@ class _AvisoModalState extends State<AvisoModal> {
       final iniciado = await AudioService.instance.iniciarGrabacion();
       if (!iniciado) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Necesitas otorgar permiso de micrófono para grabar una nota de voz.',
-              style: TextStyle(color: AppColors.statusOutText),
-            ),
-            backgroundColor: AppColors.statusOutBg,
-          ),
+        MensajesApp.error(
+          context,
+          'Necesitas otorgar permiso de micrófono para grabar una nota de voz.',
         );
         return;
       }
@@ -119,17 +115,9 @@ class _AvisoModalState extends State<AvisoModal> {
           _detenerGrabacion();
         }
       });
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'No se pudo iniciar la grabación: $e',
-            style: const TextStyle(color: AppColors.statusOutText),
-          ),
-          backgroundColor: AppColors.statusOutBg,
-        ),
-      );
+      MensajesApp.error(context, 'No se pudo iniciar la grabación.');
     }
   }
 
@@ -152,18 +140,10 @@ class _AvisoModalState extends State<AvisoModal> {
         _audioAdjunto = true;
         _duracionGrabada = _segundosGrabando == 0 ? 1 : _segundosGrabando;
       });
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
       setState(() => _grabando = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Error al guardar la grabación: $e',
-            style: const TextStyle(color: AppColors.statusOutText),
-          ),
-          backgroundColor: AppColors.statusOutBg,
-        ),
-      );
+      MensajesApp.error(context, 'Error al guardar la grabación.');
     }
   }
 
@@ -212,24 +192,11 @@ class _AvisoModalState extends State<AvisoModal> {
       );
 
       if (!mounted) return;
+      MensajesApp.exito(context, 'Estado actualizado.');
       Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Estado actualizado'),
-          backgroundColor: AppColors.statusInBg,
-        ),
-      );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'No se pudo publicar el estado: $e',
-            style: const TextStyle(color: AppColors.statusOutText),
-          ),
-          backgroundColor: AppColors.statusOutBg,
-        ),
-      );
+      MensajesApp.error(context, e);
     } finally {
       if (mounted) setState(() => _publicando = false);
     }
@@ -249,13 +216,11 @@ class _AvisoModalState extends State<AvisoModal> {
       );
 
       if (!mounted) return;
+      MensajesApp.info(context, 'Estado eliminado.');
       Navigator.pop(context);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Estado eliminado'),
-          duration: Duration(seconds: 2),
-        ),
-      );
+    } catch (e) {
+      if (!mounted) return;
+      MensajesApp.error(context, e);
     } finally {
       if (mounted) setState(() => _publicando = false);
     }

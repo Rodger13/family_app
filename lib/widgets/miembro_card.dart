@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/miembro.dart';
 import '../services/audio_service.dart';
 import '../theme/app_colors.dart';
+import '../utils/mensajes_app.dart';
 import 'avatar_miembro.dart';
 
 class MiembroCard extends StatelessWidget {
@@ -64,16 +65,9 @@ class MiembroCard extends StatelessWidget {
                             );
                           } catch (_) {
                             if (!context.mounted) return;
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text(
-                                  'No se pudo reproducir la nota de voz.',
-                                  style: TextStyle(
-                                    color: AppColors.statusOutText,
-                                  ),
-                                ),
-                                backgroundColor: AppColors.statusOutBg,
-                              ),
+                            MensajesApp.error(
+                              context,
+                              'No se pudo reproducir la nota de voz.',
                             );
                           }
                         },
