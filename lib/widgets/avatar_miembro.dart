@@ -79,18 +79,17 @@ class AvatarCatalogo {
 
 class AvatarMiembro extends StatelessWidget {
   final String avatarId;
+  final String? avatarUrl;
   final double tamano;
 
   const AvatarMiembro({
     super.key,
     required this.avatarId,
+    this.avatarUrl,
     this.tamano = 56,
   });
 
-  @override
-  Widget build(BuildContext context) {
-    final opcion = AvatarCatalogo.obtenerPorId(avatarId);
-
+  Widget _construirIcono(AvatarOpcion opcion) {
     return Container(
       width: tamano,
       height: tamano,
@@ -102,6 +101,34 @@ class AvatarMiembro extends StatelessWidget {
         opcion.icono,
         color: opcion.colorIcono,
         size: tamano * 0.58,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final opcion = AvatarCatalogo.obtenerPorId(avatarId);
+    final urlLimpia = avatarUrl?.trim();
+
+    if (urlLimpia == null || urlLimpia.isEmpty) {
+      return _construirIcono(opcion);
+    }
+
+    return SizedBox(
+      width: tamano,
+      height: tamano,
+      child: ClipOval(
+        child: Image.network(
+          urlLimpia,
+          width: tamano,
+          height: tamano,
+          fit: BoxFit.cover,
+          loadingBuilder: (context, child, progreso) {
+            if (progreso == null) return child;
+            return _construirIcono(opcion);
+          },
+          errorBuilder: (_, __, ___) => _construirIcono(opcion),
+        ),
       ),
     );
   }

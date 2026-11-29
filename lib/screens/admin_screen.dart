@@ -6,6 +6,7 @@ import '../services/auth_service.dart';
 import '../services/hogar_service.dart';
 import '../services/wifi_service.dart';
 import '../theme/app_colors.dart';
+import '../widgets/avatar_miembro.dart';
 
 class AdminScreen extends StatefulWidget {
   const AdminScreen({super.key});
@@ -355,10 +356,7 @@ class _AdminScreenState extends State<AdminScreen> {
                     else
                       ...miembros.map((miembro) {
                         final esUsuarioActual = miembro.id == usuario?.id;
-                        final inicial = miembro.nombre.isNotEmpty
-                            ? miembro.nombre[0].toUpperCase()
-                            : '?';
-
+                        
                         return Container(
                           margin: const EdgeInsets.only(bottom: 10),
                           padding: const EdgeInsets.symmetric(
@@ -374,18 +372,10 @@ class _AdminScreenState extends State<AdminScreen> {
                             children: [
                               Stack(
                                 children: [
-                                  CircleAvatar(
-                                    radius: 22,
-                                    backgroundColor:
-                                        AppColors.primary.withValues(alpha: 0.15),
-                                    child: Text(
-                                      inicial,
-                                      style: const TextStyle(
-                                        color: AppColors.primary,
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 16,
-                                      ),
-                                    ),
+                                  AvatarMiembro(
+                                    avatarId: miembro.avatarId,
+                                    avatarUrl: miembro.avatarUrl,
+                                    tamano: 44,
                                   ),
                                   Positioned(
                                     right: 0,

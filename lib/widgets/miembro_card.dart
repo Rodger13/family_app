@@ -54,6 +54,7 @@ class MiembroCard extends StatelessWidget {
                   // Avatar circular
                   AvatarMiembro(
                     avatarId: miembro.avatarId,
+                    avatarUrl: miembro.avatarUrl,
                     tamano: 56,
                   ),
                   const SizedBox(height: 12),

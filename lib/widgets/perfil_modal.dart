@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import '../models/miembro.dart';
 import '../screens/login_screen.dart';
 import '../services/auth_service.dart';
@@ -6,7 +8,7 @@ import '../services/hogar_service.dart';
 import '../theme/app_colors.dart';
 import 'avatar_miembro.dart';
 
-class PerfilModal extends StatelessWidget {
+class PerfilModal extends StatefulWidget {
   const PerfilModal({super.key});
 
   static Future<void> mostrar(BuildContext context) {
@@ -22,12 +24,78 @@ class PerfilModal extends StatelessWidget {
     );
   }
 
-  void _cerrarSesion(BuildContext context) {
+  @override
+  State<PerfilModal> createState() => _PerfilModalState();
+}
+
+class _PerfilModalState extends State<PerfilModal> {
+  final ImagePicker _picker = ImagePicker();
+  bool _subiendoFoto = false;
+
+  void _cerrarSesion() {
     AuthService.instance.cerrarSesion();
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const LoginScreen()),
       (route) => false,
     );
+  }
+
+  String _obtenerExtension(XFile archivo) {
+    final mime = archivo.mimeType?.toLowerCase();
+    if (mime == 'image/png') return 'png';
+    if (mime == 'image/webp') return 'webp';
+
+    final nombre = archivo.name.toLowerCase();
+    if (nombre.endsWith('.png')) return 'png';
+    if (nombre.endsWith('.webp')) return 'webp';
+    return 'jpg';
+  }
+
+  Future<void> _seleccionarYSubirFoto(ImageSource fuente) async {
+    final usuarioId = AuthService.instance.usuarioActual?.id;
+    if (usuarioId == null || _subiendoFoto) return;
+
+    try {
+      final archivo = await _picker.pickImage(
+        source: fuente,
+        maxWidth: 512,
+        maxHeight: 512,
+        imageQuality: 80,
+      );
+      if (archivo == null) return;
+
+      setState(() => _subiendoFoto = true);
+
+      final bytes = await archivo.readAsBytes();
+      final extension = _obtenerExtension(archivo);
+
+      await HogarService.instance.subirFotoPerfil(
+        miembroId: usuarioId,
+        bytes: bytes,
+        extension: extension,
+      );
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Foto de perfil actualizada.'),
+          backgroundColor: AppColors.statusInBg,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'No se pudo subir la foto: $e',
+            style: const TextStyle(color: AppColors.statusOutText),
+          ),
+          backgroundColor: AppColors.statusOutBg,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _subiendoFoto = false);
+    }
   }
 
   @override
@@ -50,6 +118,9 @@ class PerfilModal extends StatelessWidget {
               final miembroActual =
                   HogarService.instance.miembroPorId(usuarioId);
               final avatarActual = miembroActual?.avatarId ?? 'persona';
+              final avatarUrlActual = miembroActual?.avatarUrl;
+              final tieneFotoReal =
+                  avatarUrlActual != null && avatarUrlActual.isNotEmpty;
 
               return Column(
                 mainAxisSize: MainAxisSize.min,
@@ -71,7 +142,32 @@ class PerfilModal extends StatelessWidget {
                   // Datos de cuenta
                   Row(
                     children: [
-                      AvatarMiembro(avatarId: avatarActual, tamano: 54),
+                      Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          AvatarMiembro(
+                            avatarId: avatarActual,
+                            avatarUrl: avatarUrlActual,
+                            tamano: 54,
+                          ),
+                          if (_subiendoFoto)
+                            Container(
+                              width: 54,
+                              height: 54,
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.55),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Padding(
+                                padding: EdgeInsets.all(14),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.5,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                       const SizedBox(width: 14),
                       Expanded(
                         child: Column(
@@ -117,10 +213,89 @@ class PerfilModal extends StatelessWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
+
+                  // Botones para foto real
+                  const Text(
+                    'Foto de perfil',
+                    style: TextStyle(
+                      color: AppColors.textLabel,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  if (kIsWeb)
+                    OutlinedButton.icon(
+                      onPressed: _subiendoFoto
+                          ? null
+                          : () => _seleccionarYSubirFoto(ImageSource.gallery),
+                      icon: const Icon(Icons.photo_library_rounded, size: 18),
+                      label: Text(
+                        _subiendoFoto ? 'Subiendo foto...' : 'Subir foto',
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.primary,
+                        side: const BorderSide(color: AppColors.primary),
+                        minimumSize: const Size(double.infinity, 44),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    )
+                  else
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _subiendoFoto
+                                ? null
+                                : () =>
+                                    _seleccionarYSubirFoto(ImageSource.gallery),
+                            icon: const Icon(
+                              Icons.photo_library_rounded,
+                              size: 18,
+                            ),
+                            label: const Text('Galería'),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.primary,
+                              side: const BorderSide(color: AppColors.primary),
+                              minimumSize: const Size(0, 44),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: _subiendoFoto
+                                ? null
+                                : () =>
+                                    _seleccionarYSubirFoto(ImageSource.camera),
+                            icon: const Icon(
+                              Icons.camera_alt_rounded,
+                              size: 18,
+                            ),
+                            label: const Text('Cámara'),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.primary,
+                              side: const BorderSide(color: AppColors.primary),
+                              minimumSize: const Size(0, 44),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+
+                  const SizedBox(height: 20),
 
                   const Text(
-                    'Elige tu avatar',
+                    'O elige un avatar',
                     style: TextStyle(
                       color: AppColors.textLabel,
                       fontSize: 14,
@@ -134,15 +309,18 @@ class PerfilModal extends StatelessWidget {
                     spacing: 12,
                     runSpacing: 12,
                     children: AvatarCatalogo.opciones.map((opcion) {
-                      final seleccionado = opcion.id == avatarActual;
+                      final seleccionado =
+                          !tieneFotoReal && opcion.id == avatarActual;
 
                       return GestureDetector(
-                        onTap: () {
-                          HogarService.instance.actualizarAvatar(
-                            miembroId: usuarioId,
-                            avatarId: opcion.id,
-                          );
-                        },
+                        onTap: _subiendoFoto
+                            ? null
+                            : () {
+                                HogarService.instance.actualizarAvatar(
+                                  miembroId: usuarioId,
+                                  avatarId: opcion.id,
+                                );
+                              },
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 160),
                           padding: const EdgeInsets.all(3),
@@ -170,7 +348,7 @@ class PerfilModal extends StatelessWidget {
 
                   // Botón Cerrar sesión
                   OutlinedButton.icon(
-                    onPressed: () => _cerrarSesion(context),
+                    onPressed: _subiendoFoto ? null : _cerrarSesion,
                     icon: const Icon(Icons.logout_rounded, size: 19),
                     label: const Text('Cerrar sesión'),
                     style: OutlinedButton.styleFrom(

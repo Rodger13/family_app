@@ -172,13 +172,47 @@ class HogarService {
     );
   }
 
-  Future<void> actualizarAvatar({
+Future<void> actualizarAvatar({
     required String miembroId,
     required String avatarId,
   }) async {
     await _supabase.from('miembros').update({
       'avatar_id': avatarId,
+      'avatar_url': null,
     }).eq('id', miembroId);
+  }
+
+  Future<String> subirFotoPerfil({
+    required String miembroId,
+    required Uint8List bytes,
+    String extension = 'jpg',
+  }) async {
+    final ext = extension.toLowerCase();
+    final contentType = ext == 'png'
+        ? 'image/png'
+        : ext == 'webp'
+            ? 'image/webp'
+            : 'image/jpeg';
+
+    final ruta = '$miembroId/avatar.$ext';
+
+    await _supabase.storage.from('avatares').uploadBinary(
+      ruta,
+      bytes,
+      fileOptions: FileOptions(
+        upsert: true,
+        contentType: contentType,
+      ),
+    );
+
+    final urlBase = _supabase.storage.from('avatares').getPublicUrl(ruta);
+    final urlConVersion = '$urlBase?v=${DateTime.now().millisecondsSinceEpoch}';
+
+    await _supabase.from('miembros').update({
+      'avatar_url': urlConVersion,
+    }).eq('id', miembroId);
+
+    return urlConVersion;
   }
 
   Future<void> cambiarRolMiembro({

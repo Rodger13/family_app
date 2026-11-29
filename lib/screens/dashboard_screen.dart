@@ -208,6 +208,7 @@ class _DashboardScreenState extends State<DashboardScreen>with WidgetsBindingObs
                               ),
                               child: AvatarMiembro(
                                 avatarId: actual?.avatarId ?? 'persona',
+                                avatarUrl: actual?.avatarUrl,
                                 tamano: 32,
                               ),
                             ),
